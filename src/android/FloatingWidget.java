@@ -22,13 +22,6 @@ import android.widget.Toast;
 import com.google.android.gms.location.FusedLocationProviderClient;
 import com.google.android.gms.location.LocationRequest;
 import com.google.android.gms.location.LocationServices;
-import com.google.firebase.FirebaseApp;
-import com.google.firebase.firestore.CollectionReference;
-import com.google.firebase.firestore.DocumentChange;
-import com.google.firebase.firestore.EventListener;
-import com.google.firebase.firestore.FirebaseFirestore;
-import com.google.firebase.firestore.FirebaseFirestoreException;
-import com.google.firebase.firestore.QuerySnapshot;
 import com.karumi.dexter.Dexter;
 import com.karumi.dexter.PermissionToken;
 import com.karumi.dexter.listener.PermissionDeniedResponse;
@@ -45,7 +38,6 @@ import org.json.JSONObject;
 
 import java.util.Locale;
 
-import javax.annotation.Nullable;
 
 public class FloatingWidget extends CordovaPlugin {
 
@@ -57,6 +49,8 @@ public class FloatingWidget extends CordovaPlugin {
     private final int CODE_REQUEST_PERMISSION = 1001;
     private final int OVERLAY_REQUEST_CODE = 1002;
     private BroadcastReceiver broadcastReceiver;
+    private BroadcastReceiver tripDetectedReceiver;
+    private CallbackContext tripDetectedCallback = null;
 
     @Override
     public boolean execute(String action, JSONArray args,
@@ -64,8 +58,9 @@ public class FloatingWidget extends CordovaPlugin {
 
         if (action.equals("open")) {
             openFloatingWidget();
-            startObserver(args.getJSONObject(0));
-            /// getPermissionLocationService(args.getJSONObject(0));
+            // Trip observer is now handled natively by LocationService via "startTripObserver" action.
+            // The old startObserver() in this class used a buggy query ("driverId" instead of "driver")
+            // and only worked while the Activity was alive.
             return true;
         }
 
@@ -142,6 +137,57 @@ public class FloatingWidget extends CordovaPlugin {
         if (action.equals("close")) {
             closeFloatingWidget();
             stopLocationService();
+            return true;
+        }
+
+        if (action.equals("startTripObserver")) {
+            JSONObject obj = args.getJSONObject(0);
+            String driverId = obj.getString("driverId");
+            Intent tripIntent = new Intent(cordova.getActivity().getApplicationContext(), LocationService.class);
+            tripIntent.setAction(Constants.ACTION_START_TRIP_OBSERVER);
+            tripIntent.putExtra("driverId", driverId);
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                cordova.getActivity().startForegroundService(tripIntent);
+            } else {
+                cordova.getActivity().startService(tripIntent);
+            }
+            callbackContext.success();
+            return true;
+        }
+
+        if (action.equals("stopTripObserver")) {
+            Intent tripIntent = new Intent(cordova.getActivity().getApplicationContext(), LocationService.class);
+            tripIntent.setAction(Constants.ACTION_STOP_TRIP_OBSERVER);
+            cordova.getActivity().startService(tripIntent);
+            callbackContext.success();
+            return true;
+        }
+
+        if (action.equals("onTripDetected")) {
+            tripDetectedCallback = callbackContext;
+            cordova.getThreadPool().execute(new Runnable() {
+                public void run() {
+                    if (tripDetectedReceiver == null) {
+                        tripDetectedReceiver = new BroadcastReceiver() {
+                            @Override
+                            public void onReceive(Context context, Intent intent) {
+                                String tripReference = intent.getStringExtra("tripReference");
+                                PluginResult pluginResult = new PluginResult(
+                                        PluginResult.Status.OK,
+                                        tripReference != null ? tripReference : "");
+                                pluginResult.setKeepCallback(true);
+                                if (tripDetectedCallback != null) {
+                                    tripDetectedCallback.sendPluginResult(pluginResult);
+                                }
+                            }
+                        };
+                        IntentFilter filter = new IntentFilter("trip_detected");
+                        ContextCompat.registerReceiver(
+                                cordova.getActivity(), tripDetectedReceiver, filter,
+                                ContextCompat.RECEIVER_EXPORTED);
+                    }
+                }
+            });
             return true;
         }
 
@@ -403,41 +449,8 @@ public class FloatingWidget extends CordovaPlugin {
         locationRequest.setInterval(10000);
     }
 
-    private void startObserver(JSONObject object) throws JSONException {
-        FirebaseApp firebaseApp = FirebaseApp.initializeApp(cordova.getContext());
-        FirebaseFirestore db = FirebaseFirestore.getInstance(firebaseApp);
-        CollectionReference citiesRef = db.collection("trips");
-        citiesRef
-                .whereArrayContains("callingDriver", object.getString("driverId"))
-                .whereEqualTo("driverId", null)
-                .addSnapshotListener(new EventListener<QuerySnapshot>() {
-                    @Override
-                    public void onEvent(@Nullable QuerySnapshot snapshots, @Nullable FirebaseFirestoreException e) {
-                        if (e != null)
-                            return;
-
-                        Log.d("Firestore", "test");
-
-                        for (DocumentChange dc : snapshots.getDocumentChanges()) {
-                            switch (dc.getType()) {
-                                case ADDED:
-                                case MODIFIED: {
-
-                                    Log.d("Firestore", "Dados: " + dc.getDocument().getData().toString());
-                                    Intent launchIntent = cordova.getActivity().getPackageManager()
-                                            .getLaunchIntentForPackage(cordova.getActivity().getPackageName());
-                                    if (launchIntent != null) {
-                                        cordova.getActivity().startActivity(launchIntent);
-                                    }
-                                }
-                                case REMOVED:
-                                    Log.d("Firestore", "Dados: " + dc.getDocument().getData());
-                                    break;
-                            }
-                        }
-                    }
-                });
-    }
+    // startObserver was removed — trip observation is now handled natively
+    // by LocationService.startTripObserver() which survives swipe-kill.
 
     private boolean isLocationServiceRunning() {
         ActivityManager activityManager =

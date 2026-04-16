@@ -44,3 +44,17 @@ module.exports.stopLocationService = function (callback) {
 module.exports.onListenerLocation = function (callback) {
     cordova.exec((data)=> callback(JSON.parse(data)), ()=>{}, "FloatingWidget", "onListenerLocation", []);
 }
+
+module.exports.startTripObserver = function (data, successCallback, errorCallback) {
+    cordova.exec(successCallback || function(){}, errorCallback || function(){}, "FloatingWidget", "startTripObserver", [data]);
+}
+
+module.exports.stopTripObserver = function (successCallback, errorCallback) {
+    cordova.exec(successCallback || function(){}, errorCallback || function(){}, "FloatingWidget", "stopTripObserver", []);
+}
+
+module.exports.onTripDetected = function (callback) {
+    cordova.exec(function(tripReference) {
+        callback(tripReference);
+    }, function(){}, "FloatingWidget", "onTripDetected", []);
+}

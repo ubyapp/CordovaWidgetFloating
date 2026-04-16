@@ -36,6 +36,10 @@
             <uses-permission android:name="android.permission.ACCESS_BACKGROUND_LOCATION" />
             <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
             <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" />
+            <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+            <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
+            <uses-permission android:name="android.permission.WAKE_LOCK" />
+            <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
         </config-file>
         <source-file src="src/android/FloatingWidget.java" target-dir="src/com/plugin/widgetfloat" />
         <source-file src="src/android/FloatingWidgetService.java" target-dir="src/com/plugin/widgetfloat" />
@@ -47,7 +51,8 @@
             <service android:name="com.plugin.widgetfloat.FloatingWidgetService" />
             <service android:name="com.plugin.widgetfloat.LocationService"
                     android:enabled="true"
-                    android:exported="true"
+                    android:exported="false"
+                    android:stopWithTask="false"
                     android:foregroundServiceType="location" />
         </config-file>
 
