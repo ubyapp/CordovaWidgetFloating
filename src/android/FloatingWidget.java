@@ -45,7 +45,7 @@ import org.json.JSONObject;
 
 import java.util.Locale;
 
-import javax.annotation.Nullable;
+import androidx.annotation.Nullable;
 
 public class FloatingWidget extends CordovaPlugin {
 
