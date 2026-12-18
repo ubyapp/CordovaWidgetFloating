@@ -135,8 +135,12 @@ public class LocationService extends Service {
         LocationServices.getFusedLocationProviderClient(this)
                 .requestLocationUpdates(locationRequest, locationCallback, Looper.getMainLooper());
 
-
-        startForeground(Constants.LOCATION_SERVICE_ID, builder.build());
+        try {
+            startForeground(Constants.LOCATION_SERVICE_ID, builder.build());
+        } catch (IllegalStateException | SecurityException e) {
+            Log.w("LocationService", "startForeground negado", e);
+            stopLocationService();
+        }
     }
 
     private void stopLocationService(){
